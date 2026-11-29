@@ -1,3 +1,9 @@
+#!/usr/bin/env bash
+# Deploys the stack module by module, in dependency order.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
 terraform init
 
 terraform apply --target=module.api_gateway -auto-approve

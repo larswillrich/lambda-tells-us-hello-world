@@ -1,40 +1,31 @@
-import json
-import boto3
-from botocore.exceptions import ClientError
+"""AWS Lambda handler behind an API Gateway GET endpoint.
+
+Responds with "Hello World". If the query string contains `name`, the
+(truncated) value is appended: "Hello World, <name>".
+"""
+import logging
+
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+
+GREETING = "Hello World"
+MAX_NAME_LENGTH = 100
+CORS_HEADERS = {"Access-Control-Allow-Origin": "*"}
+
+
+def _build_message(event):
+    params = event.get("multiValueQueryStringParameters") or {}
+    values = params.get("name")
+    if not values:
+        return GREETING
+    return "{}, {}".format(GREETING, values[0][:MAX_NAME_LENGTH])
+
 
 def handle(event, context):
-    print('hello world, I am the first log entry')
-
-    print("event: {}".format(event))
-    print("event: {}".format(event['requestContext']))
-
+    logger.info("Hello request received")
     try:
-
-        if event['multiValueQueryStringParameters'] is None:
-            name = ''
-        elif "name" in event['multiValueQueryStringParameters']:
-            name = ", {}".format(event['multiValueQueryStringParameters']["name"][0])
-        else:
-            name = ''
-
-        return {
-            "statusCode": 200,
-            'headers' : {
-                'Access-Control-Allow-Origin' : '*'
-            },
-            "body": "Hello World" + name
-            }
-    except ClientError as e:
-        print(e.response['Error']['Message'])
-
-    #print("response: {}".format(response))
-
-    return {
-        "statusCode": 300,
-        'headers' : {
-            'Access-Control-Allow-Origin' : '*'
-        },
-        "body": 'error'
-    }
-
-
+        body = _build_message(event)
+        return {"statusCode": 200, "headers": dict(CORS_HEADERS), "body": body}
+    except Exception:
+        logger.exception("Could not build response")
+        return {"statusCode": 500, "headers": dict(CORS_HEADERS), "body": "error"}
