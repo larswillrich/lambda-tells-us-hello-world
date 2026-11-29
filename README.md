@@ -46,7 +46,7 @@ The API Gateway, IAM, Lambda and deployment building blocks are Terraform module
 ## Prerequisites
 
 - An AWS account and credentials configured for the AWS CLI or environment variables (for example `AWS_PROFILE`), with permission to create API Gateway, IAM and Lambda resources
-- [Terraform](https://developer.hashicorp.com/terraform/install) (a version compatible with the AWS provider used by the modules)
+- [Terraform](https://developer.hashicorp.com/terraform/install) 1.5 or newer (CI uses 1.9.8); `terraform init` installs the AWS provider `~> 5.0`
 - Python 3 (to run the handler and the unit tests locally)
 - `zip` (available by default on macOS and most Linux distributions)
 - Optional for local checks: [ShellCheck](https://www.shellcheck.net/) for the shell scripts
@@ -131,10 +131,10 @@ No secrets are stored in this repository. AWS credentials must come from your lo
 ## Notes and limitations
 
 - Terraform state (`*.tfstate`) is git-ignored and stored locally by default. For shared use, configure a remote backend.
-- The Terraform modules are referenced without a pinned Git revision, so changes in the upstream repository affect the next `terraform init` or apply.
+- The Terraform modules are pinned to commit `3a1dfd9` of the upstream repository (`?ref=` in `main.tf`). Upstream changes only take effect after the ref is updated deliberately; the upstream module interface (inputs and outputs) must be checked when bumping it.
 - `apply.sh` and `destroy.sh` target modules individually. Run `terraform apply` without `--target` if you change the module structure.
 - The CI `terraform` job downloads the modules from GitHub, so it depends on network access and on the upstream repository being available.
-- The Terraform AWS provider is not pinned in this repository. Pin it with a `required_providers` block if reproducible builds are needed.
+- The AWS provider is constrained to `~> 5.0` in `provider.tf`, because the pinned upstream modules use arguments that the AWS provider 6.x removed.
 
 ## License
 
