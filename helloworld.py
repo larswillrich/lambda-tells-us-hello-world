@@ -1,7 +1,7 @@
 """AWS Lambda handler behind an API Gateway GET endpoint.
 
-Responds with "Hello World". If the query string contains `name`, the
-(truncated) value is appended: "Hello World, <name>".
+Responds with "Hello World". If the query string contains a non-blank `name`,
+the value (trimmed and truncated) is appended: "Hello World, <name>".
 """
 import logging
 
@@ -14,11 +14,12 @@ CORS_HEADERS = {"Access-Control-Allow-Origin": "*"}
 
 
 def _build_message(event):
-    params = event.get("multiValueQueryStringParameters") or {}
-    values = params.get("name")
-    if not values:
+    params = (event or {}).get("multiValueQueryStringParameters") or {}
+    values = params.get("name") or []
+    name = values[0][:MAX_NAME_LENGTH].strip() if values else ""
+    if not name:
         return GREETING
-    return "{}, {}".format(GREETING, values[0][:MAX_NAME_LENGTH])
+    return "{}, {}".format(GREETING, name)
 
 
 def handle(event, context):

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Byte-compile handler
+        run: python -m py_compile helloworld.py
+      - name: Run unit tests
+        run: python -m unittest -v
+
+  shell:
+    name: Shell scripts and Lambda package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint scripts
+        run: shellcheck buildLambda.sh apply.sh destroy.sh
+      - name: Build Lambda package
+        run: ./buildLambda.sh
+      - name: Verify package contents
+        run: unzip -l helloworld/helloworld.zip | grep -q helloworld.py
+
+  terraform:
+    name: Terraform format and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Init without backend
+        run: terraform init -backend=false
+      - name: Validate
+        run: terraform validate

@@ -7,9 +7,13 @@ A `GET` request returns `Hello World`. Pass an optional `name` query parameter t
 ## Features
 
 - Python 3 Lambda handler with CORS enabled (`Access-Control-Allow-Origin: *`)
-- Optional `name` query parameter, truncated to 100 characters
+- Optional `name` query parameter: surrounding whitespace is trimmed, blank values fall back to the plain greeting, and the value is truncated to 100 characters
+- Handler errors are logged and answered with HTTP `500` and a generic body
+- Unit tests for the handler using only the Python standard library (`unittest`, no dependencies)
 - Infrastructure as code: API Gateway, IAM role, Lambda and deployment are created by Terraform
+- Configurable region, names and stage through Terraform variables (`variables.tf`), all with defaults
 - Shell scripts to build the Lambda package, deploy the stack and tear it down again
+- GitHub Actions CI (Python tests, ShellCheck, Lambda package build, `terraform fmt` and `terraform validate`) and Dependabot updates for GitHub Actions
 
 ## Tech stack
 
@@ -24,13 +28,18 @@ The API Gateway, IAM, Lambda and deployment building blocks are Terraform module
 
 ```
 .
-├── helloworld.py     # Lambda handler (the function that runs on AWS)
-├── buildLambda.sh    # Packages helloworld.py into helloworld/helloworld.zip
-├── main.tf           # Terraform modules: API Gateway, IAM, Lambda, deployment
-├── output.tf         # Terraform outputs (API id, Lambda name/ARN, invoke URL, ...)
-├── provider.tf       # AWS provider and region
-├── apply.sh          # terraform init + apply, module by module
-├── destroy.sh        # terraform destroy, module by module (reverse order)
+├── helloworld.py        # Lambda handler (the function that runs on AWS)
+├── test_helloworld.py   # Unit tests for the handler
+├── buildLambda.sh       # Packages helloworld.py into helloworld/helloworld.zip
+├── main.tf              # Terraform modules: API Gateway, IAM, Lambda, deployment
+├── variables.tf         # Terraform input variables (region, names, stage) with defaults
+├── output.tf            # Terraform outputs (API id, Lambda name/ARN, invoke URL, ...)
+├── provider.tf          # Terraform version constraint, AWS provider
+├── apply.sh             # terraform init + apply, module by module
+├── destroy.sh           # terraform destroy, module by module (reverse order)
+├── .github/
+│   ├── workflows/ci.yml     # CI pipeline (tests, lint, build, Terraform checks)
+│   └── dependabot.yml       # Weekly update check for GitHub Actions
 └── .gitignore
 ```
 
@@ -38,8 +47,9 @@ The API Gateway, IAM, Lambda and deployment building blocks are Terraform module
 
 - An AWS account and credentials configured for the AWS CLI or environment variables (for example `AWS_PROFILE`), with permission to create API Gateway, IAM and Lambda resources
 - [Terraform](https://developer.hashicorp.com/terraform/install) (a version compatible with the AWS provider used by the modules)
-- Python 3 (only needed to run the handler locally)
+- Python 3 (to run the handler and the unit tests locally)
 - `zip` (available by default on macOS and most Linux distributions)
+- Optional for local checks: [ShellCheck](https://www.shellcheck.net/) for the shell scripts
 - Network access to GitHub, because Terraform downloads the modules from it
 
 ## Setup and deployment
@@ -76,17 +86,45 @@ The handler has no third-party dependencies, so it can be imported and called di
 python3 -c 'import helloworld; print(helloworld.handle({"multiValueQueryStringParameters": {"name": ["Lars"]}}, None))'
 ```
 
+## Tests
+
+The unit tests cover the message building (missing, blank, trimmed and truncated names), the success response and the `500` error path. They run with the standard library only, from the repository root:
+
+```bash
+python3 -m unittest -v
+```
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `master` and on every pull request, in three independent jobs:
+
+| Job | What it does |
+| --- | --- |
+| `python` | Byte-compiles `helloworld.py` and runs the unit tests on Python 3.12 |
+| `shell` | Lints `buildLambda.sh`, `apply.sh` and `destroy.sh` with ShellCheck, builds the Lambda package and checks that it contains `helloworld.py` |
+| `terraform` | Checks formatting (`terraform fmt -check -recursive`), runs `terraform init -backend=false` and `terraform validate` |
+
+The CI never applies Terraform and never talks to AWS. Dependabot proposes weekly updates for the GitHub Actions versions used in the workflow.
+
 ## Configuration
 
-The stack is configured in code rather than through environment variables or a `.tfvars` file.
+The Terraform settings are defined as variables in `variables.tf`. Override them with `-var`, a `*.tfvars` file or `TF_VAR_*` environment variables, for example:
 
-| Setting | Where | Current value |
+```bash
+terraform apply -var="aws_region=eu-west-1" -var="stage_name=dev"
+```
+
+| Variable | Default | Description |
 | --- | --- | --- |
-| AWS region | `provider.tf` | `eu-central-1` |
-| Lambda function name | `main.tf` (`lambda_hello_world`) | `helloworld` |
-| API name | `main.tf` (`api_gateway`) | `hello` |
-| API Gateway stage | `main.tf` (`api_gateway_deployment`) | `prod` |
-| Max. length of `name` | `helloworld.py` (`MAX_NAME_LENGTH`) | `100` |
+| `aws_region` | `eu-central-1` | AWS region for all resources |
+| `api_name` | `hello` | Name of the API Gateway REST API |
+| `api_gateway_name` | `helloworld_api` | Name of the API Gateway resource |
+| `function_name` | `helloworld` | Name of the Lambda function |
+| `stage_name` | `prod` | API Gateway deployment stage (part of the invoke URL) |
+
+The maximum length of `name` is set in `helloworld.py` (`MAX_NAME_LENGTH`, currently `100`).
+
+`apply.sh` and `destroy.sh` do not forward command-line arguments, so `-var` flags only work with `terraform` commands you run yourself. `TF_VAR_*` environment variables apply to the scripts as well, for example `TF_VAR_stage_name=dev ./apply.sh`.
 
 No secrets are stored in this repository. AWS credentials must come from your local AWS configuration.
 
@@ -95,6 +133,8 @@ No secrets are stored in this repository. AWS credentials must come from your lo
 - Terraform state (`*.tfstate`) is git-ignored and stored locally by default. For shared use, configure a remote backend.
 - The Terraform modules are referenced without a pinned Git revision, so changes in the upstream repository affect the next `terraform init` or apply.
 - `apply.sh` and `destroy.sh` target modules individually. Run `terraform apply` without `--target` if you change the module structure.
+- The CI `terraform` job downloads the modules from GitHub, so it depends on network access and on the upstream repository being available.
+- The Terraform AWS provider is not pinned in this repository. Pin it with a `required_providers` block if reproducible builds are needed.
 
 ## License
 
